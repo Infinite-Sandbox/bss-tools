@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BSS Tools · Hive planner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102846;color:#fff;font:15px system-ui,sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;padding:10px clamp(10px,2vw,36px);gap:10px;border-bottom:1px solid #365777}
+strong{display:flex;align-items:center;gap:10px;font-size:19px;letter-spacing:.3px;margin-right:auto;white-space:nowrap}
+svg{width:33px}button{font:inherit;font-size:14px;font-weight:650;background:#203f62;color:#fff;border:1px solid #446280;border-radius:10px;cursor:pointer;padding:9px 14px}
+button:hover,button:focus-visible{background:#385e88}#download{background:#ffd05b;color:#172942;border-color:#ffd05b}#download:hover{background:#ffe495}
+#status{color:#95e9db;font-size:13px;margin-right:10px}
+main{flex:1;position:relative;min-height:0}canvas{display:block;width:100%;height:100%;outline:0;touch-action:none}
+#splash{position:absolute;inset:0;display:grid;place-content:center;background:#102846;text-align:center;padding:20px;gap:14px}
+progress{accent-color:#ffd05b;width:min(340px,80vw);margin:auto}
+@media(max-width:740px){#status{display:none}button{font-size:12px;padding:7px}strong{font-size:15px}header{gap:5px}svg{width:24px}}
+</style></head><body>
+<header><strong><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#ffd05b" d="M20 1 37 11V29L20 39 3 29V11Z"/><path fill="#102846" d="M10 17h20v4H10zm3 7h14v4H13zm2-14h10v4H15z"/></svg>BSS Tools</strong>
+<span id="status" role="status">Saved on this browser</span>
+<button id="download">Back up hives</button><button id="restore">Restore</button><button id="full" aria-label="Full screen" title="Full screen">⛶</button>
+<input type="file" accept=".json,application/json" id="file" hidden></header>
+<main><canvas id="game" tabindex="0" aria-label="Hive Builder and Combo Planner"></canvas>
+<div id="splash"><b id="message">Loading your hive planner…</b><progress max="1" value="0"></progress></div></main>
+<script>
+"use strict";
+const el=id=>document.getElementById(id);
+const base="BSSTools.v1:"+location.pathname.replace(/[^/]*$/,"")+":hive";
+const keys=[0,1,2].map(i=>base+i);
+function saved(){
+  const count=keys.filter(k=>localStorage.getItem(k)).length;
+  el("status").textContent=count?count+" of 3 hives saved here":"Autosaves in this browser";
+}
+try{saved()}catch{el("status").textContent="Browser storage unavailable"}
+el("download").onclick=()=>{
+  try{
+    const hives=keys.map(k=>JSON.parse(localStorage.getItem(k)));
+    if(!hives.some(Boolean))return alert("Edit a hive first to create a save.");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,hives})],{type:"application/json"}));
+    a.download="BSS-Hives-"+new Date().toISOString().slice(0,10)+".json";
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  }catch{alert("Could not read browser saves. Check site storage permissions.")}
+};
+el("restore").onclick=()=>el("file").click();
+function valid(h){
+  if(h===null)return true;
+  const arr=(a,test)=>Array.isArray(a)&&a.length===50&&a.every(test);
+  return h&&Number.isInteger(h.size)&&h.size>=25&&h.size<=50&&
+    arr(h.bees,b=>Number.isInteger(b)&&b>=0&&b<=46)&&arr(h.gifted,b=>typeof b==="boolean")&&
+    ["levels","strengths","mutations"].every(name=>arr(h[name],n=>Number.isInteger(n)&&n>=0&&n<=100000));
+}
+el("file").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    if(f.size>100000)throw Error();
+    const data=JSON.parse(await f.text()),h=data.hives;
+    if(data.version!==1||!Array.isArray(h)||h.length!==3||!h.every(valid)||!h.some(Boolean))throw Error();
+    const slots=[0,1,2].filter(i=>h[i]);
+    if(!confirm("Replace hive slots "+slots.map(i=>i+1).join(", ")+" with the backup and reload? Other slots stay unchanged."))return;
+    const old=keys.map(k=>localStorage.getItem(k));
+    try{for(const i of slots)localStorage.setItem(keys[i],JSON.stringify(h[i]))}
+    catch(error){for(const i of slots)if(old[i]===null)localStorage.removeItem(keys[i]);else localStorage.setItem(keys[i],old[i]);throw error}
+    location.reload();
+  }catch{alert("Restore failed. Check your BSS Tools backup file and site storage permissions.")}
+};
+el("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+function fail(){el("message").textContent="Unable to load the planner. Open this site over HTTPS or localhost and check the Build folder.";document.querySelector("progress").hidden=true}
+const loader=document.createElement("script");
+loader.src="./Build/HivePages.loader.js";loader.onerror=fail;
+let code;
+async function unpack(){
+  const response=await fetch("./Build/HivePages.wasm.bin");
+  if(!response.ok)throw Error("Missing player");
+  const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
+  code=URL.createObjectURL(new Blob([await new Response(stream).arrayBuffer()],{type:"application/wasm"}));
+  return createUnityInstance(el("game"),{
+  dataUrl:"./Build/HivePages.data",frameworkUrl:"./Build/HivePages.framework.js",codeUrl:code,
+  streamingAssetsUrl:"StreamingAssets",companyName:"BSS Tools",productName:"Hive Planner",productVersion:"1.0",
+  devicePixelRatio:Math.min(2,window.devicePixelRatio||1)
+},n=>document.querySelector("progress").value=n);}
+loader.onload=()=>unpack().then(()=>{
+  URL.revokeObjectURL(code);
+  el("splash").remove();setInterval(()=>{try{saved()}catch{}},1500);
+}).catch(fail);
+document.body.appendChild(loader);
+</script></body></html>
+
