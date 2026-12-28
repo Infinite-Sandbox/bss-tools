@@ -63,17 +63,17 @@ el("file").onchange=async e=>{
   }catch{alert("Restore failed. Check your BSS Tools backup file and site storage permissions.")}
 };
 el("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
-function fail(){el("message").textContent="Unable to load the planner. Open this site over HTTPS or localhost and check the Build folder.";document.querySelector("progress").hidden=true}
+function fail(){el("message").textContent="Unable to load the planner. Open this site over HTTPS or localhost and check the WebV2 folder.";document.querySelector("progress").hidden=true}
 const loader=document.createElement("script");
-loader.src="./Build/HivePages.loader.js";loader.onerror=fail;
+loader.src="./WebV2/HivePages.loader.js";loader.onerror=fail;
 let code;
 async function unpack(){
-  const response=await fetch("./Build/HivePages.wasm.bin");
+  const response=await fetch("./WebV2/HivePages.wasm.bin");
   if(!response.ok)throw Error("Missing player");
   const stream=response.body.pipeThrough(new DecompressionStream("gzip"));
   code=URL.createObjectURL(new Blob([await new Response(stream).arrayBuffer()],{type:"application/wasm"}));
   return createUnityInstance(el("game"),{
-  dataUrl:"./Build/HivePages.data",frameworkUrl:"./Build/HivePages.framework.js",codeUrl:code,
+  dataUrl:"./WebV2/HivePages.data",frameworkUrl:"./WebV2/HivePages.framework.js",codeUrl:code,
   streamingAssetsUrl:"StreamingAssets",companyName:"BSS Tools",productName:"Hive Planner",productVersion:"1.0",
   devicePixelRatio:Math.min(2,window.devicePixelRatio||1)
 },n=>document.querySelector("progress").value=n);}
